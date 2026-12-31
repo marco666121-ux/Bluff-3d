@@ -214,6 +214,7 @@ export default function App() {
   const lastSeenPlayKeyRef = useRef<string | null>(null);
 
   const realtimeRef = useRef<ReturnType<typeof subscribeToRoomChannel> | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   // Sync audio preference
   useEffect(() => {
@@ -229,19 +230,26 @@ export default function App() {
     else document.body.dataset.state = 'gameover';
   }, [screen]);
 
-  // Cleanup reveal timer on unmount
+  // Cleanup reveal and toast timers on unmount
   useEffect(() => {
     return () => {
       if (onlineRevealTimerRef.current) {
         window.clearTimeout(onlineRevealTimerRef.current);
       }
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
     };
   }, []);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToastMsg(msg);
-    window.setTimeout(() => {
-      setToastMsg((prev) => (prev === msg ? null : prev));
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
     }, 2600);
   }, []);
 
@@ -1015,8 +1023,10 @@ export default function App() {
       friendsSubmode === 'online' &&
       isSupabaseConfigured &&
       onlineRoomRef.current?.isHost &&
-      onlinePlayersRef.current.length <= 1
+      onlinePlayersRef.current.length <= 1 &&
+      onlineRoomRef.current.maxPlayers !== n
     ) {
+      showToast(`Room set to ${n} players — share new code`);
       void ensureOnlineRoomCreated(n);
     }
   };
@@ -1043,12 +1053,20 @@ export default function App() {
       showToast(`Joined local preview room ${code}`);
       return;
     }
+    if (isSupabaseConfigured && onlineRoomRef.current?.code.toUpperCase() === code) {
+      setJoinInputCode('');
+      setRoomError(
+        `You are already in room ${code}. Open on a second phone or Incognito tab to add another player.`,
+      );
+      return;
+    }
     try {
       const res = await joinOnlineRoomByCode(code, {
         username: profile.username,
         avatarKey: profile.avatarKey,
       });
       if (res) {
+        const isRejoinSelfRoom = res.seat_index === 0;
         const joined: ActiveOnlineRoom = {
           roomId: res.room_id,
           code: res.code,
@@ -1061,7 +1079,13 @@ export default function App() {
         setRoomCode(res.code);
         setViewerSeat(res.seat_index);
         setJoinInputCode('');
-        showToast(`Joined room ${res.code}`);
+        if (isRejoinSelfRoom) {
+          setRoomError(
+            `You are already the host of ${res.code}. To test 2 players, use a second phone or Incognito tab.`,
+          );
+        } else {
+          showToast(`Joined room ${res.code}`);
+        }
         const snap = await fetchRoomSnapshot(res.room_id);
         if (snap) {
           setOnlinePlayers(snap.players);
@@ -1361,8 +1385,8 @@ export default function App() {
 
       {/* Subtle Floating Toast */}
       {toastMsg && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
-          <div className="animate-pop-in gloss-pill rounded-full px-5 py-2 font-display font-bold text-sm text-amber-200 whitespace-nowrap">
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[92vw]">
+          <div className="animate-pop-in gloss-pill rounded-2xl px-4 py-2 font-display font-bold text-xs sm:text-sm text-amber-200 text-center">
             {toastMsg}
           </div>
         </div>

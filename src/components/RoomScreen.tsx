@@ -223,7 +223,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
 
             {friendsSubmode === 'online' && (
               <div className="bg-sky-950/30 rounded-2xl p-3.5 border border-white/35 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
                   <div>
                     <div className="text-[11px] font-bold uppercase tracking-wider text-sky-100">
                       {isCreatingRoom ? 'Creating Online Room' : 'Share Room Code'}
@@ -236,7 +236,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                     <button
                       type="button"
                       onClick={handleCopy}
-                      className="arcade-btn bg-white text-sky-950 font-display font-bold text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 border-2 border-sky-200 min-h-[40px]"
+                      className="arcade-btn bg-white text-sky-950 font-display font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 border-2 border-sky-200 min-h-[42px] shrink-0"
                     >
                       <CopyIcon size={16} />
                       <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -246,7 +246,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                       <button
                         type="button"
                         onClick={onRetryCreateRoom}
-                        className="arcade-btn gloss-gold-btn font-display font-bold text-xs px-3 py-2 rounded-xl min-h-[40px]"
+                        className="arcade-btn gloss-gold-btn font-display font-bold text-xs px-3.5 py-2 rounded-xl min-h-[42px] shrink-0"
                       >
                         Create Room
                       </button>
@@ -270,11 +270,11 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
                     onChange={(e) => onChangeJoinCode(e.target.value.toUpperCase().slice(0, 6))}
                     placeholder="ENTER CODE"
                     maxLength={6}
-                    className="w-32 sm:w-36 px-3 py-2 rounded-xl bg-white text-slate-900 font-display font-bold text-sm tracking-widest uppercase border-2 border-sky-200 focus:outline-none focus:ring-2 focus:ring-yellow-300"
+                    className="flex-1 min-w-0 sm:w-36 px-3 py-2 rounded-xl bg-white text-slate-900 font-display font-bold text-sm tracking-widest uppercase border-2 border-sky-200 focus:outline-none focus:ring-2 focus:ring-yellow-300"
                   />
                   <button
                     type="submit"
-                    className="arcade-btn gloss-gold-btn px-3.5 py-2 rounded-xl font-display font-bold text-sm min-h-[42px]"
+                    className="arcade-btn gloss-gold-btn px-4 py-2 rounded-xl font-display font-bold text-sm min-h-[42px] shrink-0"
                   >
                     Join
                   </button>
@@ -327,7 +327,7 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
               </div>
 
               {isLiveOnline ? (
-                <div className="px-3.5 py-2 rounded-xl border border-white/40 bg-sky-950/35 text-sky-50 font-display font-bold text-xs sm:text-sm min-h-[42px] flex items-center">
+                <div className="w-full sm:w-auto justify-center px-3.5 py-2 rounded-xl border border-white/40 bg-sky-950/35 text-sky-50 font-display font-bold text-xs sm:text-sm min-h-[42px] flex items-center">
                   {onlinePlayers.length < 2
                     ? `${onlinePlayers.length}/${effectiveSlotCount} Joined · Need 2+`
                     : `${onlinePlayers.length}/${effectiveSlotCount} Ready`}
@@ -423,27 +423,33 @@ export const RoomScreen: React.FC<RoomScreenProps> = ({
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
           {isFriends ? (
-            <button
-              type="button"
-              onClick={onStartMatch}
-              data-start="true"
-              disabled={isLiveOnline && (!isOnlineHost || onlinePlayers.length < 2 || isStartingOnline)}
-              className={`arcade-btn gloss-lime-btn px-10 py-3.5 rounded-2xl font-display font-bold text-xl tracking-wide min-w-[210px] min-h-[54px] ${
-                isLiveOnline && (!isOnlineHost || onlinePlayers.length < 2 || isStartingOnline)
-                  ? 'opacity-60 cursor-not-allowed'
-                  : ''
-              }`}
-            >
-              {isLiveOnline
-                ? isStartingOnline
-                  ? 'Starting...'
-                  : !isOnlineHost
-                    ? 'Waiting for Host'
-                    : onlinePlayers.length < 2
-                      ? 'Need 2+ Players'
-                      : 'Start Online Match'
-                : 'Start Match'}
-            </button>
+            (() => {
+              const onlineDisabled =
+                isLiveOnline && (!isOnlineHost || onlinePlayers.length < 2 || isStartingOnline);
+              return (
+                <button
+                  type="button"
+                  onClick={onStartMatch}
+                  data-start="true"
+                  disabled={onlineDisabled}
+                  className={`arcade-btn px-10 py-3.5 rounded-2xl font-display font-bold text-xl tracking-wide min-w-[210px] min-h-[54px] ${
+                    onlineDisabled
+                      ? 'bg-sky-900/65 border-2 border-white/45 text-sky-50 cursor-not-allowed shadow-none'
+                      : 'gloss-lime-btn'
+                  }`}
+                >
+                  {isLiveOnline
+                    ? isStartingOnline
+                      ? 'Starting...'
+                      : !isOnlineHost
+                        ? 'Waiting for Host'
+                        : onlinePlayers.length < 2
+                          ? 'Need 2+ Players'
+                          : 'Start Online Match'
+                    : 'Start Match'}
+                </button>
+              );
+            })()
           ) : (
             <button
               type="button"

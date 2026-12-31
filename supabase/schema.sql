@@ -114,9 +114,26 @@ create policy "events_select_participant" on public.match_events for select usin
   )
 );
 
+-- Explicit SQL privileges (required when default privileges are restricted)
+grant usage on schema public to anon, authenticated;
+
+grant select on table public.profiles to anon, authenticated;
+grant insert, update on table public.profiles to authenticated;
+
+grant select on table public.rooms to authenticated;
+grant select on table public.room_players to authenticated;
+grant select on table public.matches to authenticated;
+grant select on table public.match_events to authenticated;
+
+-- Keep all writes to game tables strictly inside SECURITY DEFINER RPCs
+revoke insert, update, delete on table public.rooms from anon, authenticated;
+revoke insert, update, delete on table public.room_players from anon, authenticated;
+revoke insert, update, delete on table public.matches from anon, authenticated;
+revoke insert, update, delete on table public.match_events from anon, authenticated;
+
 -- CRITICAL: match_secrets intentionally has NO policies at all.
--- Neither anon nor authenticated can SELECT, INSERT, UPDATE, or DELETE match_secrets directly.
-revoke all on table public.match_secrets from anon, authenticated;
+-- Neither public, anon, nor authenticated can SELECT, INSERT, UPDATE, or DELETE match_secrets directly.
+revoke all on table public.match_secrets from public, anon, authenticated;
 
 -- =====================================================================
 -- SERVER-AUTHORITATIVE GAME ENGINE RPCs (SECURITY DEFINER)
@@ -125,6 +142,7 @@ revoke all on table public.match_secrets from anon, authenticated;
 create or replace function public._build_shuffled_deck()
 returns jsonb
 language plpgsql
+set search_path = public
 as $$
 declare
   suits text[] := array['S','H','D','C'];
@@ -641,6 +659,33 @@ begin
   return jsonb_build_object('resolved', true);
 end;
 $$;
+
+-- Restrict internal helper and grant RPC execution to authenticated users
+revoke all on function public._build_shuffled_deck() from public, anon, authenticated;
+
+revoke all on function public.create_room(text, int) from public, anon;
+grant execute on function public.create_room(text, int) to authenticated;
+
+revoke all on function public.join_room_by_code(text) from public, anon;
+grant execute on function public.join_room_by_code(text) to authenticated;
+
+revoke all on function public.quick_match(text) from public, anon;
+grant execute on function public.quick_match(text) to authenticated;
+
+revoke all on function public.start_match(uuid, bool) from public, anon;
+grant execute on function public.start_match(uuid, bool) to authenticated;
+
+revoke all on function public.get_my_hand(uuid) from public, anon;
+grant execute on function public.get_my_hand(uuid) to authenticated;
+
+revoke all on function public.play_cards(uuid, text[]) from public, anon;
+grant execute on function public.play_cards(uuid, text[]) to authenticated;
+
+revoke all on function public.call_bluff(uuid) from public, anon;
+grant execute on function public.call_bluff(uuid) to authenticated;
+
+revoke all on function public.resolve_timeout(uuid) from public, anon;
+grant execute on function public.resolve_timeout(uuid) to authenticated;
 
 -- Enable Supabase Realtime for live room & match updates (safe to re-run)
 do $$
