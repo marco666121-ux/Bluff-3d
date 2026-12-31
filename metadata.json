@@ -1,0 +1,6 @@
+{
+  "name": "BLUFF! 3D",
+  "description": "Sunlit 3D multiplayer 52-card BLUFF! (Cheat / I Doubt It) game with WebGL globe tabletop, fair AI bots, Pass & Play, and Supabase real-time rooms.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
