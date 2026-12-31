@@ -42,8 +42,10 @@ import {
   fetchOnlineMatchEvents,
   fetchRoomSnapshot,
   formatSupabaseError,
+  getCurrentAuthUserId,
   isSupabaseConfigured,
   joinOnlineRoomByCode,
+  kickOnlinePlayer,
   OnlineChallengeRevealPayload,
   OnlineMatchRow,
   OnlineRoomPlayer,
@@ -62,6 +64,7 @@ interface ActiveOnlineRoom {
   mySeat: number;
   isHost: boolean;
   maxPlayers: number;
+  userId?: string | null;
 }
 
 function generateRoomCode(): string {
@@ -299,12 +302,14 @@ export default function App() {
           avatarKey: profile.avatarKey,
         });
         if (!res) return;
+        const authUserId = await getCurrentAuthUserId();
         const active: ActiveOnlineRoom = {
           roomId: res.room_id,
           code: res.code,
           mySeat: res.seat_index,
           isHost: res.seat_index === 0,
           maxPlayers,
+          userId: authUserId,
         };
         setOnlineRoom(active);
         setRoomCode(res.code);
@@ -502,13 +507,26 @@ export default function App() {
     [pushSpeech],
   );
 
-  // Sync waiting room snapshot (players & transition to live match when host starts)
+  // Sync waiting room snapshot (players, kick detection & transition to live match when host starts)
   const syncWaitingRoom = useCallback(async () => {
     const room = onlineRoomRef.current;
     if (!room) return;
     try {
       const snap = await fetchRoomSnapshot(room.roomId);
       if (!snap) return;
+
+      if (snap.room?.status === 'waiting' && snap.players.length > 0) {
+        const stillSeated = snap.players.some(
+          (p) => p.seat_index === room.mySeat && (!room.userId || p.user_id === room.userId),
+        );
+        if (!stillSeated) {
+          clearOnlineState();
+          setRoomCode('');
+          setRoomError('Removed by host');
+          return;
+        }
+      }
+
       setOnlinePlayers(snap.players);
       if (snap.room && snap.room.max_players !== room.maxPlayers) {
         setOnlineRoom((prev) => (prev ? { ...prev, maxPlayers: snap.room!.max_players } : prev));
@@ -519,7 +537,7 @@ export default function App() {
     } catch (err) {
       console.error('Room sync error:', err);
     }
-  }, [syncOnlineMatch]);
+  }, [clearOnlineState, syncOnlineMatch]);
 
   // Launch a local match (vs Fair AI Bots or Pass & Play)
   const startNewMatch = useCallback(
@@ -1066,6 +1084,7 @@ export default function App() {
         avatarKey: profile.avatarKey,
       });
       if (res) {
+        const authUserId = await getCurrentAuthUserId();
         const isRejoinSelfRoom = res.seat_index === 0;
         const joined: ActiveOnlineRoom = {
           roomId: res.room_id,
@@ -1073,6 +1092,7 @@ export default function App() {
           mySeat: res.seat_index,
           isHost: res.seat_index === 0,
           maxPlayers: playerCount,
+          userId: authUserId,
         };
         setOnlineRoom(joined);
         onlineRoomRef.current = joined;
@@ -1135,6 +1155,21 @@ export default function App() {
     }
 
     startNewMatch('friends', playerCount, 1, friendsSubmode === 'passplay', fillWithBots);
+  };
+
+  const handleKickPlayer = async (seatIndex: number) => {
+    const room = onlineRoomRef.current;
+    if (!room || !room.isHost) return;
+    soundEngine.playClick();
+    setRoomError(null);
+    try {
+      await kickOnlinePlayer(room.roomId, seatIndex);
+      realtimeRef.current?.broadcastStatePing();
+      await syncWaitingRoom();
+      showToast('Player removed');
+    } catch (err) {
+      setRoomError(formatSupabaseError(err, 'Unable to remove player.'));
+    }
   };
 
   const handleToggleCard = (cardId: string) => {
@@ -1244,6 +1279,7 @@ export default function App() {
           onlineMaxPlayers={onlineRoom?.maxPlayers}
           onlineMySeat={onlineRoom?.mySeat ?? null}
           onRetryCreateRoom={() => void ensureOnlineRoomCreated(playerCount)}
+          onKickPlayer={(seat) => void handleKickPlayer(seat)}
           onChangeStake={(m) => {
             soundEngine.playClick();
             setStakeMultiplier(m);
@@ -1376,7 +1412,6 @@ export default function App() {
       {activeModal === 'settings' && (
         <SettingsModal
           profile={profile}
-          isSupabaseReady={isSupabaseConfigured}
           onToggleSound={() => setProfile((p) => ({ ...p, soundEnabled: !p.soundEnabled }))}
           onResetStats={() => setProfile(getDefaultProfile())}
           onClose={() => setActiveModal('none')}

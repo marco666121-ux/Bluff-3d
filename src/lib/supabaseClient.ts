@@ -162,6 +162,27 @@ export async function joinOnlineRoomByCode(
   return data as OnlineRoomRef;
 }
 
+export async function kickOnlinePlayer(
+  roomId: string,
+  seatIndex: number,
+): Promise<{ removed: boolean; seat_index: number }> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Online service unavailable.');
+  const { data, error } = await client.rpc('kick_player', {
+    p_room_id: roomId,
+    p_seat_index: seatIndex,
+  });
+  if (error) throw error;
+  return (data as { removed: boolean; seat_index: number }) ?? { removed: false, seat_index: seatIndex };
+}
+
+export async function getCurrentAuthUserId(): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data } = await client.auth.getSession();
+  return data.session?.user?.id ?? null;
+}
+
 export async function fetchRoomSnapshot(roomId: string): Promise<{
   room: OnlineRoomRow | null;
   players: OnlineRoomPlayer[];

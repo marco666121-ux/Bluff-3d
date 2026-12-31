@@ -155,13 +155,13 @@ begin
   into deck
   from (
     select jsonb_build_object(
-      'id', s || '-' || (r - 1)::text,
-      'suit', s,
-      'rankIdx', r - 1,
-      'rank', ranks[r]
+      'id', u.suit_code || '-' || (gn.rank_num - 1)::text,
+      'suit', u.suit_code,
+      'rankIdx', gn.rank_num - 1,
+      'rank', ranks[gn.rank_num]
     ) as card
-    from unnest(suits) as s
-    cross join generate_series(1, 13) as r
+    from unnest(suits) as u(suit_code)
+    cross join generate_series(1, 13) as gn(rank_num)
   ) t;
   return deck;
 end;
@@ -237,13 +237,13 @@ begin
     return jsonb_build_object('room_id', v_room.id, 'code', v_room.code, 'seat_index', v_seat);
   end if;
 
-  select s into v_seat
-  from generate_series(0, v_room.max_players - 1) s
+  select g.seat_num into v_seat
+  from generate_series(0, v_room.max_players - 1) as g(seat_num)
   where not exists (
     select 1 from public.room_players rp
-    where rp.room_id = v_room.id and rp.seat_index = s
+    where rp.room_id = v_room.id and rp.seat_index = g.seat_num
   )
-  order by s
+  order by g.seat_num
   limit 1;
 
   if v_seat is null then raise exception 'Room is full'; end if;
@@ -261,6 +261,34 @@ begin
   );
 
   return jsonb_build_object('room_id', v_room.id, 'code', v_room.code, 'seat_index', v_seat);
+end;
+$$;
+
+-- Host-only: remove a player from a waiting room before match start
+create or replace function public.kick_player(p_room_id uuid, p_seat_index int)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_room public.rooms%rowtype;
+  v_deleted int;
+begin
+  if v_uid is null then raise exception 'Authentication required'; end if;
+
+  select * into v_room from public.rooms where id = p_room_id for update;
+  if not found then raise exception 'Room not found'; end if;
+  if v_room.host_id <> v_uid then raise exception 'Only the host can remove players'; end if;
+  if v_room.status <> 'waiting' then raise exception 'Cannot remove players after match starts'; end if;
+  if p_seat_index = 0 then raise exception 'Host cannot be removed'; end if;
+
+  delete from public.room_players
+  where room_id = p_room_id and seat_index = p_seat_index;
+
+  get diagnostics v_deleted = row_count;
+  return jsonb_build_object('removed', v_deleted > 0, 'seat_index', p_seat_index);
 end;
 $$;
 
@@ -668,6 +696,9 @@ grant execute on function public.create_room(text, int) to authenticated;
 
 revoke all on function public.join_room_by_code(text) from public, anon;
 grant execute on function public.join_room_by_code(text) to authenticated;
+
+revoke all on function public.kick_player(uuid, int) from public, anon;
+grant execute on function public.kick_player(uuid, int) to authenticated;
 
 revoke all on function public.quick_match(text) from public, anon;
 grant execute on function public.quick_match(text) to authenticated;

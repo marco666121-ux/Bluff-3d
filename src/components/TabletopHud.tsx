@@ -117,15 +117,18 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
   const [chatOpen, setChatOpen] = useState(false);
   const [gearOpen, setGearOpen] = useState(false);
   const [targetOpponentSeat, setTargetOpponentSeat] = useState<number | null>(null);
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 1280,
-  );
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
 
   React.useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth);
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  const viewportWidth = viewport.w;
+  const viewportHeight = viewport.h;
 
   const backDataUrl = useMemo(() => getCardBackDataUrl(), []);
   const playerCount = match.players.length;
@@ -171,26 +174,42 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
   const targetOpponent =
     targetOpponentSeat !== null ? match.players[targetOpponentSeat] ?? null : null;
 
-  // Responsive card width & fan overlap math so hand never overflows horizontally
+  // Responsive card width & fan overlap across mini screens, portrait/landscape phones, laptops & TVs
   const isCompact = viewportWidth < 640;
+  const isShortLandscape = viewportHeight <= 540;
+  const isLargeScreen = viewportWidth >= 1600 && viewportHeight >= 860;
   const handCount = sortedHand.length;
-  const cardWidth = isCompact
+  const cardWidth = isShortLandscape
     ? handCount > 14
-      ? 54
-      : 64
-    : handCount > 16
-      ? 68
-      : handCount > 11
-        ? 78
-        : 88;
-  const maxFanSpreadPx = isCompact
-    ? viewportWidth - cardWidth - 28
-    : Math.min(viewportWidth - 240, 900);
+      ? 48
+      : 56
+    : isCompact
+      ? handCount > 14
+        ? 54
+        : 64
+      : isLargeScreen
+        ? handCount > 16
+          ? 78
+          : handCount > 11
+            ? 92
+            : 108
+        : handCount > 16
+          ? 68
+          : handCount > 11
+            ? 78
+            : 88;
+  const maxFanSpreadPx = isShortLandscape
+    ? Math.max(160, viewportWidth - cardWidth - 260)
+    : isCompact
+      ? viewportWidth - cardWidth - 28
+      : Math.min(viewportWidth - 260, isLargeScreen ? 1180 : 900);
   const stepPx =
     handCount <= 1
       ? 0
-      : Math.min(cardWidth * 0.68, Math.max(20, maxFanSpreadPx / Math.max(1, handCount - 1)));
+      : Math.min(cardWidth * 0.68, Math.max(18, maxFanSpreadPx / Math.max(1, handCount - 1)));
   const fanWidth = cardWidth + stepPx * Math.max(0, handCount - 1);
+  const opponentAvatarSize = isShortLandscape ? 38 : isLargeScreen ? 62 : 52;
+  const selfAvatarSize = isShortLandscape ? 42 : isLargeScreen ? 64 : 54;
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none select-none overflow-hidden">
@@ -223,7 +242,8 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
           </div>
 
           <div className="gloss-pill rounded-full px-2.5 py-1 text-[11px] sm:text-xs font-display font-bold text-white tabular-nums">
-            Pile: <span className="text-amber-300" data-testid="pile-count">{match.pile.length}</span>
+            <span className="text-sky-200 mr-1">PILE</span>
+            <span className="text-amber-300" data-testid="pile-count">{match.pile.length}</span>
           </div>
         </div>
 
@@ -348,7 +368,7 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
                   isTurn ? 'border-yellow-300 scale-105' : 'border-white'
                 }`}
               >
-                <CharacterAvatar avatarKey={opp.avatarKey} size={52} />
+                <CharacterAvatar avatarKey={opp.avatarKey} size={opponentAvatarSize} />
                 {opp.muted && (
                   <div className="absolute inset-0 bg-slate-900/55 flex items-center justify-center">
                     <SoundIcon muted size={22} />
@@ -432,16 +452,12 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
             ))}
           </div>
 
-          <div className="gloss-pill rounded-2xl px-4 py-2 mt-2 text-center">
+          <div className="gloss-pill rounded-2xl px-4 py-1.5 mt-2 text-center">
             <div className="font-display font-bold text-sm sm:text-base text-white">
-              {match.challengeReveal.loserName} collects all{' '}
-              <span className="text-amber-300 tabular-nums">
-                {match.challengeReveal.pileTransferred}
-              </span>{' '}
-              cards
+              {match.challengeReveal.loserName} +{match.challengeReveal.pileTransferred}
               {match.challengeReveal.winnerSeat !== null && (
                 <span className="text-lime-300 block mt-0.5">
-                  {match.challengeReveal.moverName} wins the match!
+                  {match.challengeReveal.moverName} WINS!
                 </span>
               )}
             </div>
@@ -451,18 +467,22 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
 
       {/* === PLAY SELECTED CARDS FLOATING ACTION (Above Hand) === */}
       {isMyTurn && (
-        <div className="fixed left-1/2 bottom-[228px] sm:bottom-[178px] -translate-x-1/2 z-30 flex flex-col items-center gap-1 pointer-events-auto">
+        <div
+          className={`fixed left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1 pointer-events-auto ${
+            isShortLandscape ? 'bottom-[120px]' : 'bottom-[228px] sm:bottom-[178px]'
+          }`}
+        >
           {selectedCards.length > 0 ? (
             <button
               type="button"
               onClick={onPlaySelected}
-              className="animate-pop-in arcade-btn gloss-lime-btn rounded-full px-6 py-2.5 font-display font-bold text-base sm:text-lg flex items-center gap-2.5 whitespace-nowrap min-h-[48px]"
+              className="animate-pop-in arcade-btn gloss-lime-btn rounded-full px-5 sm:px-6 py-2 sm:py-2.5 font-display font-bold text-sm sm:text-lg flex items-center gap-2 whitespace-nowrap min-h-[44px] sm:min-h-[48px]"
             >
               <span>
                 Play {selectedCards.length} × {activeRank}
               </span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold border border-white ${
+                className={`px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border border-white ${
                   isSelectedTruth ? 'bg-emerald-800 text-lime-200' : 'bg-red-600 text-yellow-200'
                 }`}
               >
@@ -470,8 +490,8 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
               </span>
             </button>
           ) : (
-            <div className="gloss-pill rounded-full px-4 py-1.5 text-xs sm:text-sm font-display font-bold text-amber-200 whitespace-nowrap">
-              Your Turn · Select 1+ cards to declare <span className="text-white">{activeRank}</span>
+            <div className="gloss-pill rounded-full px-4 py-1 text-xs sm:text-sm font-display font-bold text-amber-200 whitespace-nowrap">
+              Your Turn · <span className="text-white">{activeRank}</span>
             </div>
           )}
         </div>
@@ -479,7 +499,9 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
 
       {/* === OVERSIZED FANNED PLAYER HAND (Zero Dark Box Behind It!) === */}
       <div
-        className="fixed bottom-[106px] sm:bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-end justify-center"
+        className={`fixed left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-end justify-center ${
+          isShortLandscape ? 'bottom-2' : 'bottom-[106px] sm:bottom-3'
+        }`}
         style={{ height: Math.round(cardWidth * 1.4) + 46, width: '100%' }}
         data-testid="player-hand"
       >
@@ -526,7 +548,7 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
             </div>
           )}
           <div className="rounded-2xl overflow-hidden border-3 border-white shadow-xl">
-            <CharacterAvatar avatarKey={selfPlayer.avatarKey} size={54} />
+            <CharacterAvatar avatarKey={selfPlayer.avatarKey} size={selfAvatarSize} />
           </div>
           <div className="absolute -top-2 -right-2 min-w-[24px] h-[24px] px-1 rounded-full bg-amber-300 border-2 border-white text-amber-950 font-display font-bold text-xs flex items-center justify-center shadow tabular-nums">
             {selfPlayer.hand.length}
@@ -602,14 +624,18 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
             onClick={onCallBluff}
             disabled={!canCallBluff}
             aria-label="Call Bluff"
-            className={`arcade-btn bluff-orb relative w-[84px] h-[84px] sm:w-[98px] sm:h-[98px] rounded-full flex flex-col items-center justify-center -rotate-6 ${
-              canCallBluff ? 'scale-105' : '!opacity-90'
-            }`}
+            className={`arcade-btn bluff-orb relative rounded-full flex flex-col items-center justify-center -rotate-6 ${
+              isShortLandscape
+                ? 'w-[72px] h-[72px]'
+                : isLargeScreen
+                  ? 'w-[114px] h-[114px]'
+                  : 'w-[84px] h-[84px] sm:w-[98px] sm:h-[98px]'
+            } ${canCallBluff ? 'scale-105' : '!opacity-90'}`}
           >
-            <span className="font-display font-bold text-xs sm:text-sm text-amber-200 leading-none tracking-wide">
+            <span className="font-display font-bold text-[11px] sm:text-sm text-amber-200 leading-none tracking-wide">
               CALL
             </span>
-            <span className="font-display font-bold text-lg sm:text-xl text-white stroke-red leading-none mt-0.5">
+            <span className="font-display font-bold text-base sm:text-xl text-white stroke-red leading-none mt-0.5">
               BLUFF!
             </span>
           </button>
@@ -681,7 +707,7 @@ export const TabletopHud: React.FC<TabletopHudProps> = ({
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-amber-200">Pass the Device</div>
               <h2 className="font-display font-bold text-3xl mt-1">{privacyNextPlayerName}</h2>
-              <p className="text-sm text-sky-100 mt-1">Tap below when only you can see the screen.</p>
+              <p className="text-sm text-sky-100 mt-1">Tap when ready</p>
             </div>
             <button
               type="button"
